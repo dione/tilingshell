@@ -128,8 +128,11 @@ export default class WindowBorder extends St.DrawingArea {
         else this.open();
 
         this._signals.connect(global.display, 'restacked', () => {
-            this.queue_repaint(); // a transient window might have been opened
-            global.windowGroup.set_child_above_sibling(this, null);
+            if (this.get_parent() === global.windowGroup &&
+                global.windowGroup.get_last_child() !== this) {
+                global.windowGroup.set_child_above_sibling(this, null);
+            }
+            if (this.visible) this.queue_repaint();
         });
 
         this._signals.connect(this._window, 'position-changed', () => {

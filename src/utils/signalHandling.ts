@@ -4,12 +4,15 @@ type ObjectWithSignals = {
 };
 
 export default class SignalHandling {
-    private readonly _signalsIds: {
-        [key: string]: { id: number; obj: ObjectWithSignals };
-    };
+    private readonly _entries: Map<
+        number,
+        { id: number; obj: ObjectWithSignals }
+    >;
+    private _nextEntryId: number;
 
     constructor() {
-        this._signalsIds = {};
+        this._entries = new Map();
+        this._nextEntryId = 0;
     }
 
     public connect(
@@ -18,32 +21,28 @@ export default class SignalHandling {
         fun: (..._args: never[]) => void,
     ) {
         const signalId = obj.connect(key, fun);
-        this._signalsIds[key] = { id: signalId, obj };
+        this._entries.set(this._nextEntryId++, { id: signalId, obj });
 
         return signalId;
     }
 
     public disconnect(): boolean;
     public disconnect(_obj: ObjectWithSignals): boolean;
-    public disconnect(obj?: ObjectWithSignals) {
+    public disconnect(obj?: ObjectWithSignals): boolean {
         if (!obj) {
-            const toDelete: string[] = [];
-            Object.keys(this._signalsIds).forEach((key) => {
-                this._signalsIds[key].obj.disconnect(this._signalsIds[key].id);
-                toDelete.push(key);
-            });
-            const result = toDelete.length > 0;
-            toDelete.forEach((key) => delete this._signalsIds[key]);
-            return result;
-        } else {
-            const keyFound = Object.keys(this._signalsIds).find(
-                (key) => this._signalsIds[key].obj === obj,
-            );
-            if (keyFound) {
-                obj.disconnect(this._signalsIds[keyFound].id);
-                delete this._signalsIds[keyFound];
-            }
-            return keyFound;
+            const had = this._entries.size > 0;
+            this._entries.forEach((entry) => entry.obj.disconnect(entry.id));
+            this._entries.clear();
+            return had;
         }
+        let found = false;
+        this._entries.forEach((entry, entryId) => {
+            if (entry.obj === obj) {
+                obj.disconnect(entry.id);
+                this._entries.delete(entryId);
+                found = true;
+            }
+        });
+        return found;
     }
 }

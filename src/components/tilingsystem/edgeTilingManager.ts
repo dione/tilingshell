@@ -44,8 +44,10 @@ export default class EdgeTilingManager extends GObject.Object {
     private _quarterActivationPercentage: number;
     private _edgeTilingOffset: number;
     private _currentLayout: Layout | null;
+    private _cachedLeftColumnTiles: Tile[] = [];
+    private _cachedRightColumnTiles: Tile[] = [];
     private _monitorIndex: number = 0;
-    private _workspaceIndex: number = 0;
+    private _workspaceIndex: number = -1;
     private _debug: (...args: unknown[]) => void;
 
     // activation zones
@@ -111,6 +113,7 @@ export default class EdgeTilingManager extends GObject.Object {
     }
 
     public set workspaceIndex(index: number) {
+        if (index === this._workspaceIndex) return;
         this._workspaceIndex = index;
         this._updateCurrentLayout();
     }
@@ -120,6 +123,17 @@ export default class EdgeTilingManager extends GObject.Object {
             this._monitorIndex,
             this._workspaceIndex,
         );
+        if (this._currentLayout) {
+            this._cachedLeftColumnTiles = this._currentLayout.tiles.filter(
+                (tile) => Math.abs(tile.x) < 0.01,
+            );
+            this._cachedRightColumnTiles = this._currentLayout.tiles.filter(
+                (tile) => Math.abs(tile.x + tile.width - 1) < 0.01,
+            );
+        } else {
+            this._cachedLeftColumnTiles = [];
+            this._cachedRightColumnTiles = [];
+        }
     }
 
     private _updateActivationZones() {
@@ -633,17 +647,11 @@ export default class EdgeTilingManager extends GObject.Object {
     }
 
     private _getLeftColumnTiles() {
-        if (!this._currentLayout) return [];
-        return this._currentLayout.tiles.filter(
-            (tile) => Math.abs(tile.x) < 0.01, // Tiles starting at x=0
-        );
+        return this._cachedLeftColumnTiles;
     }
 
     private _getRightColumnTiles() {
-        if (!this._currentLayout) return [];
-        return this._currentLayout.tiles.filter(
-            (tile) => Math.abs(tile.x + tile.width - 1) < 0.01, // Tiles ending at x=1
-        );
+        return this._cachedRightColumnTiles;
     }
 
     private _createRectForColumnTiles(

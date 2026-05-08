@@ -512,46 +512,42 @@ export class TilingManager {
                 },
             ),
         );
-        // Add Wacom tablet support, listen to tablet events
+        // Add Wacom tablet support, listen to tablet motion events only
         this._stageSignalIds.push(
             global.stage.connect(
                 'captured-event',
                 (_source: Clutter.Actor, event: Clutter.Event) => {
+                    if (event.type() !== Clutter.EventType.MOTION) return;
+
                     const device = event.get_source_device();
                     if (!device) return;
 
                     const deviceType = device.get_device_type();
-
-                    // Check for tablet device types
-                    if (deviceType === Clutter.InputDeviceType.TABLET_DEVICE ||
-                        deviceType === Clutter.InputDeviceType.PEN_DEVICE) {
-
-                        const eventType = event.type();
-                        // Capture motion events from tablet
-                        if (eventType === Clutter.EventType.MOTION) {
-                            const [x, y] = event.get_coords();
-                            TouchPointer.get().onTouchEvent(x, y);
-                            // Move the actual mouse cursor to match tablet position
-                            const seat = Clutter.get_default_backend().get_default_seat();
-                            seat.warp_pointer(x, y);
-                        }
+                    if (deviceType !== Clutter.InputDeviceType.TABLET_DEVICE &&
+                        deviceType !== Clutter.InputDeviceType.PEN_DEVICE) {
+                        return;
                     }
+
+                    const [x, y] = event.get_coords();
+                    TouchPointer.get().onTouchEvent(x, y);
+                    // Move the actual mouse cursor to match tablet position
+                    const seat = Clutter.get_default_backend().get_default_seat();
+                    seat.warp_pointer(x, y);
                 },
             ),
         );
 
         // workaround for gnome-shell bug https://gitlab.gnome.org/GNOME/gnome-shell/-/issues/2857
-        if (
-            Settings.ENABLE_BLUR_SNAP_ASSISTANT ||
-            Settings.ENABLE_BLUR_SELECTED_TILEPREVIEW
-        ) {
+        const blurSnapAssist = Settings.ENABLE_BLUR_SNAP_ASSISTANT;
+        const blurTilePreview = Settings.ENABLE_BLUR_SELECTED_TILEPREVIEW;
+        if (blurSnapAssist || blurTilePreview) {
             this._signals.connect(window, 'position-changed', () => {
-                if (Settings.ENABLE_BLUR_SELECTED_TILEPREVIEW) {
+                if (blurTilePreview) {
                     this._selectedTilesPreview
                         .get_effect('blur')
                         ?.queue_repaint();
                 }
-                if (Settings.ENABLE_BLUR_SNAP_ASSISTANT) {
+                if (blurSnapAssist) {
                     this._snapAssist
                         .get_first_child()
                         ?.get_effect('blur')
@@ -919,7 +915,6 @@ export class TilingManager {
             layout,
             tilingLayout.innerGaps,
             tilingLayout.outerGaps,
-            tilingLayout.scalingFactor,
         );
     }
 
@@ -930,7 +925,6 @@ export class TilingManager {
         layout: Layout,
         innerGaps: Clutter.Margin,
         outerGaps: Clutter.Margin,
-        scalingFactor: number,
     ): void {
         const tiledWindows: ExtendedWindow[] = [];
         const nontiledWindows: Meta.Window[] = [];
@@ -946,20 +940,12 @@ export class TilingManager {
 
         if (nontiledWindows.length === 0) return;
 
-        this._tilingSuggestionsLayout.destroy();
-        this._tilingSuggestionsLayout = new TilingLayoutWithSuggestions(
-            innerGaps,
-            outerGaps,
-            this._workArea,
-            scalingFactor,
-        );
-        this._tilingSuggestionsLayout.relayout({ layout });
-        /* this._tilingSuggestionsLayout.relayout({
+        this._tilingSuggestionsLayout.relayout({
             containerRect: this._workArea,
             innerGaps,
             outerGaps,
             layout,
-        });*/
+        });
         this._tilingSuggestionsLayout.open(
             tiledWindows,
             nontiledWindows,

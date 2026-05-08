@@ -16,47 +16,83 @@ export enum EdgeTilingMode {
 }
 
 /** ------------- Utility functions ------------- */
+const _cache = new Map<string, unknown>();
+const _cacheWatched = new Set<string>();
+
+function _watch(key: string) {
+    if (_cacheWatched.has(key)) return;
+    const settings = Settings._settings;
+    if (!settings) return;
+    _cacheWatched.add(key);
+    settings.connect(`changed::${key}`, () => _cache.delete(key));
+}
+
+function _cacheClearAll() {
+    _cache.clear();
+    _cacheWatched.clear();
+}
+
 function get_string(key: string): string {
-    return (
+    const cached = _cache.get(key);
+    if (cached !== undefined) return cached as string;
+    const val =
         Settings.gioSetting.get_string(key) ??
-        Settings.gioSetting.get_default_value(key)?.get_string()[0]
-    );
+        Settings.gioSetting.get_default_value(key)?.get_string()[0];
+    _cache.set(key, val);
+    _watch(key);
+    return val;
 }
 
 function set_string(key: string, val: string): boolean {
+    _cache.delete(key);
     return Settings.gioSetting.set_string(key, val);
 }
 
 function get_boolean(key: string): boolean {
-    return (
+    const cached = _cache.get(key);
+    if (cached !== undefined) return cached as boolean;
+    const val =
         Settings.gioSetting.get_boolean(key) ??
-        Settings.gioSetting.get_default_value(key)?.get_boolean()
-    );
+        Settings.gioSetting.get_default_value(key)?.get_boolean();
+    _cache.set(key, val);
+    _watch(key);
+    return val;
 }
 
 function set_boolean(key: string, val: boolean): boolean {
+    _cache.delete(key);
     return Settings.gioSetting.set_boolean(key, val);
 }
 
 function get_number(key: string): number {
-    return (
+    const cached = _cache.get(key);
+    if (cached !== undefined) return cached as number;
+    const val =
         Settings.gioSetting.get_int(key) ??
-        Settings.gioSetting.get_default_value(key)?.get_int64()
-    );
+        Settings.gioSetting.get_default_value(key)?.get_int64();
+    _cache.set(key, val);
+    _watch(key);
+    return val;
 }
 
 function set_number(key: string, val: number): boolean {
+    _cache.delete(key);
     return Settings.gioSetting.set_int(key, val);
 }
 
 function get_unsigned_number(key: string): number {
-    return (
+    const cached = _cache.get(key);
+    if (cached !== undefined) return cached as number;
+    const val =
         Settings.gioSetting.get_uint(key) ??
-        Settings.gioSetting.get_default_value(key)?.get_uint64()
-    );
+        Settings.gioSetting.get_default_value(key)?.get_uint64();
+    _cache.set(key, val);
+    _watch(key);
+    return val;
 }
 
 function set_unsigned_number(key: string, val: number): boolean {
+    _cache.delete(key);
     return Settings.gioSetting.set_uint(key, val);
 }
 
@@ -64,6 +100,8 @@ function get_activationkey(
     key: string,
     defaultValue: ActivationKey,
 ): ActivationKey {
+    const cached = _cache.get(key);
+    if (cached !== undefined) return cached as ActivationKey;
     let val = Settings.gioSetting.get_strv(key);
     if (!val || val.length === 0) {
         val = Settings.gioSetting.get_default_value(key)?.get_strv() ?? [
@@ -71,10 +109,14 @@ function get_activationkey(
         ];
         if (val.length === 0) val = [String(defaultValue)];
     }
-    return Number(val[0]);
+    const result = Number(val[0]);
+    _cache.set(key, result);
+    _watch(key);
+    return result;
 }
 
 function set_activationkey(key: string, val: ActivationKey): boolean {
+    _cache.delete(key);
     return Settings.gioSetting.set_strv(key, [String(val)]);
 }
 
@@ -150,12 +192,14 @@ export default class Settings {
 
         this._is_initialized = true;
         this._settings = settings;
+        _cacheClearAll();
     }
 
     static destroy() {
         if (this._is_initialized) {
             this._is_initialized = false;
             this._settings = null;
+            _cacheClearAll();
         }
     }
 
@@ -557,6 +601,9 @@ export default class Settings {
     }
 
     static get_selected_layouts(): string[][] {
+        const cached = _cache.get(Settings.KEY_SETTING_SELECTED_LAYOUTS);
+        if (cached !== undefined) return cached as string[][];
+
         const variant = this._settings?.get_value(
             Settings.KEY_SETTING_SELECTED_LAYOUTS,
         );
@@ -579,6 +626,8 @@ export default class Settings {
             }
             result.push(monitor_result);
         }
+        _cache.set(Settings.KEY_SETTING_SELECTED_LAYOUTS, result);
+        _watch(Settings.KEY_SETTING_SELECTED_LAYOUTS);
         return result;
     }
 

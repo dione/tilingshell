@@ -6,7 +6,7 @@ import ExtendedWindow from '../tilingsystem/extendedWindow';
 
 export class RaiseTogetherManager {
     private readonly _signals: SignalHandling;
-    private readonly _raiseId: { [windowId: string]: { id: number, win: Meta.Window } }; // map window id to 'raised' signal id
+    private readonly _raiseId: { [windowId: string]: { id: number, unmanagedId: number, win: Meta.Window } }; // map window id to 'raised' + 'unmanaged' signal ids
 
     constructor() {
         this._signals = new SignalHandling();
@@ -28,14 +28,21 @@ export class RaiseTogetherManager {
 
         const toDelete: string[] = [];
         Object.keys(this._raiseId).forEach((key) => {
-            this._raiseId[key].win.disconnect(this._raiseId[key].id);
+            const data = this._raiseId[key];
+            data.win.disconnect(data.id);
+            data.win.disconnect(data.unmanagedId);
             toDelete.push(key);
         });
         toDelete.forEach((key) => delete this._raiseId[key]);
     }
 
     public _turnOn() {
-        getWindows().forEach((win) => this._connectRaisedSignal(win));
+        const wsManager = global.workspaceManager;
+        for (let i = 0; i < wsManager.get_n_workspaces(); i++) {
+            const ws = wsManager.get_workspace_by_index(i);
+            if (!ws) continue;
+            getWindows(ws).forEach((win) => this._connectRaisedSignal(win));
+        }
 
         this._signals.connect(
             global.display,
@@ -57,15 +64,15 @@ export class RaiseTogetherManager {
 
             this._onTiledWindowRaised(window);
         });
-        this._raiseId[window.get_id()] = { id: raisedId, win: window };
         const unmanagedId = window.connect("unmanaged", () => {
-            window.disconnect(unmanagedId);
             const data = this._raiseId[window.get_id()];
             if (data) {
                 window.disconnect(data.id);
+                window.disconnect(data.unmanagedId);
                 delete this._raiseId[window.get_id()];
             }
         });
+        this._raiseId[window.get_id()] = { id: raisedId, unmanagedId, win: window };
     }
 
     private _onTiledWindowRaised(tiledWindow: Meta.Window) {
