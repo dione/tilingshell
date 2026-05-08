@@ -97,9 +97,14 @@ export default class TilingShellExtension extends Extension {
             debug('apply compatibility changes for 17.3');
 
             // if users used cycle layouts keybinding, enable the backwards one
-            Settings.gioSetting.set_strv(Settings.SETTING_CYCLE_LAYOUTS_BACKWARD, [
-                `<Shift>${Settings.gioSetting.get_strv(Settings.SETTING_CYCLE_LAYOUTS)}`
-            ]);
+            const forwardBindings = Settings.gioSetting.get_strv(
+                Settings.SETTING_CYCLE_LAYOUTS,
+            );
+            Settings.gioSetting.set_strv(
+                Settings.SETTING_CYCLE_LAYOUTS_BACKWARD,
+                forwardBindings.map((b) => `<Shift>${b}`),
+            );
+            Settings.LAST_VERSION_NAME_INSTALLED = '17.3';
         }
     }
 

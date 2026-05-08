@@ -9,6 +9,7 @@ export class WindowBorderManager {
     private _border: WindowBorder | null;
     private _enableScaling: boolean;
     private _interfaceSettings: Gio.Settings;
+    private _accentColorSignalId: number = 0;
 
     constructor(enableScaling: boolean) {
         this._signals = new SignalHandling();
@@ -48,8 +49,9 @@ export class WindowBorderManager {
             Settings.KEY_WINDOW_USE_CUSTOM_BORDER_COLOR,
             () => this._border?.updateStyle(),
         );
-        this._interfaceSettings.connect('changed::accent-color', () =>
-            this._border?.updateStyle(),
+        this._accentColorSignalId = this._interfaceSettings.connect(
+            'changed::accent-color',
+            () => this._border?.updateStyle(),
         );
         this._signals.connect(Settings, Settings.KEY_WINDOW_BORDER_WIDTH, () =>
             this._border?.updateStyle(),
@@ -63,6 +65,10 @@ export class WindowBorderManager {
 
     public destroy(): void {
         this._signals.disconnect();
+        if (this._accentColorSignalId) {
+            this._interfaceSettings.disconnect(this._accentColorSignalId);
+            this._accentColorSignalId = 0;
+        }
         this._border?.destroy();
         this._border = null;
     }

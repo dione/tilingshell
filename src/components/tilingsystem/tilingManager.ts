@@ -67,6 +67,7 @@ export class TilingManager {
     private _enableScaling: boolean;
 
     private _isGrabbingWindow: boolean;
+    private _stageSignalIds: number[] = [];
     private _movingWindowTimerDuration: number = 15;
     private _lastCursorPos: { x: number; y: number } | null = null;
     private _grabStartPosition: { x: number; y: number } | null = null;
@@ -390,9 +391,9 @@ export class TilingManager {
         } else if (window.get_monitor() === this._monitor.index) {
             const enlargeFactor = Math.max(
                 64, // if the gaps are all 0 we choose 64 instead
+                tilingLayout.innerGaps.top,
                 tilingLayout.innerGaps.right,
                 tilingLayout.innerGaps.left,
-                tilingLayout.innerGaps.right,
                 tilingLayout.innerGaps.bottom,
             );
             destination = tilingLayout.findNearestTileDirection(
@@ -469,6 +470,8 @@ export class TilingManager {
             this._movingWindowTimerId = null;
         }
         this._signals.disconnect();
+        this._stageSignalIds.forEach((id) => global.stage.disconnect(id));
+        this._stageSignalIds = [];
         this._isGrabbingWindow = false;
         this._snapAssistingInfo.update(undefined);
         this._edgeTilingManager.abortEdgeTiling();
@@ -500,39 +503,41 @@ export class TilingManager {
         if (this._isGrabbingWindow) return;
 
         TouchPointer.get().updateWindowPosition(window.get_frame_rect());
-        this._signals.connect(
-            global.stage,
-            'touch-event',
-            (_source, event: Clutter.Event) => {
-                const [x, y] = event.get_coords();
-                TouchPointer.get().onTouchEvent(x, y);
-            },
+        this._stageSignalIds.push(
+            global.stage.connect(
+                'touch-event',
+                (_source: Clutter.Actor, event: Clutter.Event) => {
+                    const [x, y] = event.get_coords();
+                    TouchPointer.get().onTouchEvent(x, y);
+                },
+            ),
         );
         // Add Wacom tablet support, listen to tablet events
-        this._signals.connect(
-            global.stage,
-            'captured-event',
-            (_source, event: Clutter.Event) => {
-                const device = event.get_source_device();
-                if (!device) return;
+        this._stageSignalIds.push(
+            global.stage.connect(
+                'captured-event',
+                (_source: Clutter.Actor, event: Clutter.Event) => {
+                    const device = event.get_source_device();
+                    if (!device) return;
 
-                const deviceType = device.get_device_type();
+                    const deviceType = device.get_device_type();
 
-                // Check for tablet device types
-                if (deviceType === Clutter.InputDeviceType.TABLET_DEVICE ||
-                    deviceType === Clutter.InputDeviceType.PEN_DEVICE) {
+                    // Check for tablet device types
+                    if (deviceType === Clutter.InputDeviceType.TABLET_DEVICE ||
+                        deviceType === Clutter.InputDeviceType.PEN_DEVICE) {
 
-                    const eventType = event.type();
-                    // Capture motion events from tablet
-                    if (eventType === Clutter.EventType.MOTION) {
-                        const [x, y] = event.get_coords();
-                        TouchPointer.get().onTouchEvent(x, y);
-                        // Move the actual mouse cursor to match tablet position
-                        const seat = Clutter.get_default_backend().get_default_seat();
-                        seat.warp_pointer(x, y);
+                        const eventType = event.type();
+                        // Capture motion events from tablet
+                        if (eventType === Clutter.EventType.MOTION) {
+                            const [x, y] = event.get_coords();
+                            TouchPointer.get().onTouchEvent(x, y);
+                            // Move the actual mouse cursor to match tablet position
+                            const seat = Clutter.get_default_backend().get_default_seat();
+                            seat.warp_pointer(x, y);
+                        }
                     }
-                }
-            },
+                },
+            ),
         );
 
         // workaround for gnome-shell bug https://gitlab.gnome.org/GNOME/gnome-shell/-/issues/2857
@@ -801,6 +806,8 @@ export class TilingManager {
         this._isGrabbingWindow = false;
         this._grabStartPosition = null;
 
+        this._stageSignalIds.forEach((id) => global.stage.disconnect(id));
+        this._stageSignalIds = [];
         this._signals.disconnect(window);
         TouchPointer.get().reset();
 
@@ -1335,8 +1342,8 @@ export class TilingManager {
         let bestTileIndex = 0;
         let bestDistance = Math.abs(
             0.5 -
-                vacantTiles[bestTileIndex].x +
-                vacantTiles[bestTileIndex].width / 2,
+                (vacantTiles[bestTileIndex].x +
+                    vacantTiles[bestTileIndex].width / 2),
         );
         for (let index = 1; index < vacantTiles.length; index++) {
             const distance = Math.abs(

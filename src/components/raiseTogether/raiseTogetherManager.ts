@@ -52,14 +52,19 @@ export class RaiseTogetherManager {
     }
 
     private _connectRaisedSignal(window: Meta.Window) {
-        const raisedId = this._signals.connect(window, "raised", () => {
+        const raisedId = window.connect("raised", () => {
             if (!(window as ExtendedWindow).assignedTile) return; // window not tiled
 
             this._onTiledWindowRaised(window);
         });
         this._raiseId[window.get_id()] = { id: raisedId, win: window };
-        window.connect("unmanaged", () => {
-            delete this._raiseId[window.get_id()];
+        const unmanagedId = window.connect("unmanaged", () => {
+            window.disconnect(unmanagedId);
+            const data = this._raiseId[window.get_id()];
+            if (data) {
+                window.disconnect(data.id);
+                delete this._raiseId[window.get_id()];
+            }
         });
     }
 

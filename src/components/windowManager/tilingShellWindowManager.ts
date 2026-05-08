@@ -157,7 +157,7 @@ export default class TilingShellWindowManager extends GObject.Object {
         winActor.set_position(params.to.x, params.to.y);
         winActor.set_size(params.to.width, params.to.height);
         const user_op = false;
-        if (params.monitorIndex)
+        if (params.monitorIndex !== undefined)
             params.window.move_to_monitor(params.monitorIndex);
         params.window.move_frame(user_op, params.to.x, params.to.y);
         params.window.move_resize_frame(
